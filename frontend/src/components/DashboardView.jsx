@@ -4,6 +4,7 @@ import { motion } from "framer-motion";
 import { Wallet, TrendingUp, CreditCard, ArrowUpRight, ArrowDownLeft, ChevronLeft, ChevronRight, PieChart, BarChart2, ArrowRight, Download, Sparkles, Settings } from "lucide-react";
 import CurrencyWidget from "@/components/CurrencyWidget";
 import CreditHealthAnalyzer from "@/components/CreditHealthAnalyzer";
+import SnapshotPanel from "@/components/SnapshotPanel";
 
 export default function DashboardView({ dashboardData, user, selectedDate, onMonthChange, transactions = [], onNavigateTab, onOpenSalarySettings }) {
   const {
@@ -103,6 +104,8 @@ export default function DashboardView({ dashboardData, user, selectedDate, onMon
           <Download className="w-4 h-4" /> Ekspor Dasbor (CSV)
         </button>
       </div>
+
+      <SnapshotPanel currentNetWorth={netWorth} />
 
       {/* Net Worth Card (Slate Dark Elegant Container with Interactive Donut Chart) */}
       <motion.div

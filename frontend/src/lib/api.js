@@ -152,6 +152,23 @@ class ApiClient {
     return await this.request('GET', url);
   }
 
+  // Snapshots (salinan beku kondisi keuangan)
+  async getSnapshots() {
+    return await this.request('GET', '/dashboard/snapshots');
+  }
+
+  async getSnapshot(id) {
+    return await this.request('GET', `/dashboard/snapshots/${id}`);
+  }
+
+  async createSnapshot(note = '') {
+    return await this.request('POST', '/dashboard/snapshots', { note });
+  }
+
+  async deleteSnapshot(id) {
+    return await this.request('DELETE', `/dashboard/snapshots/${id}`);
+  }
+
   // Payment Reminders
   async getReminders() {
     return await this.request('GET', '/reminders');

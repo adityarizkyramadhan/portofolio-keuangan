@@ -1,6 +1,8 @@
 const walletRepository = require('../repositories/walletRepository');
 const simpleAssetRepository = require('../repositories/simpleAssetRepository');
 const cashTransactionRepository = require('../repositories/cashTransactionRepository');
+const { ObjectId } = require('mongodb');
+const { getDb } = require('../config/db');
 
 class QuickDashboardService {
   async getExchangeRates() {
@@ -125,6 +127,37 @@ class QuickDashboardService {
       wallets,
       assets
     };
+  }
+
+  // Snapshot: simpan salinan beku seluruh kondisi keuangan (saldo akun, aset, net worth) saat ini.
+  get snapshots() {
+    return getDb().collection('snapshots');
+  }
+
+  async createSnapshot(userId, note = '') {
+    const data = await this.getDashboardData(userId);
+    const doc = { userId: new ObjectId(userId), note: String(note || '').slice(0, 200), createdAt: new Date(), data };
+    const result = await this.snapshots.insertOne(doc);
+    return { _id: result.insertedId, ...doc };
+  }
+
+  async listSnapshots(userId) {
+    // ponytail: list tanpa detail; ambil detail per snapshot kalau nanti butuh halaman detail
+    return await this.snapshots
+      .find({ userId: new ObjectId(userId) }, { projection: { 'data.wallets': 0, 'data.assets': 0 } })
+      .sort({ createdAt: -1 })
+      .toArray();
+  }
+
+  async getSnapshot(id, userId) {
+    if (!ObjectId.isValid(id)) return null;
+    return await this.snapshots.findOne({ _id: new ObjectId(id), userId: new ObjectId(userId) });
+  }
+
+  async deleteSnapshot(id, userId) {
+    if (!ObjectId.isValid(id)) return false;
+    const result = await this.snapshots.deleteOne({ _id: new ObjectId(id), userId: new ObjectId(userId) });
+    return result.deletedCount > 0;
   }
 }
 
