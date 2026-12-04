@@ -4,6 +4,7 @@ import { motion } from "framer-motion";
 import { Wallet, TrendingUp, CreditCard, ArrowUpRight, ArrowDownLeft, ArrowRight } from "lucide-react";
 import QuickActions from "@/components/QuickActions";
 import { AnimatedNumber } from "@/components/Motion";
+import HealthCheck from "@/components/HealthCheck";
 
 export default function DashboardView({ dashboardData, transactions = [], onNavigateTab, onOpenModal }) {
   const {
@@ -120,6 +121,8 @@ export default function DashboardView({ dashboardData, transactions = [], onNavi
       </motion.div>
 
       <QuickActions wallets={dashboardData?.wallets} onOpenModal={onOpenModal} />
+
+      <HealthCheck compact dashboardData={dashboardData} transactions={transactions} onOpen={() => onNavigateTab && onNavigateTab("stats")} />
 
       {/* Ringkasan Bulan Ini (detail di menu Statistik) */}
       <motion.div

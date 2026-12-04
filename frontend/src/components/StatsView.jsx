@@ -5,6 +5,7 @@ import CurrencyWidget from "@/components/CurrencyWidget";
 import CreditHealthAnalyzer from "@/components/CreditHealthAnalyzer";
 import SnapshotPanel from "@/components/SnapshotPanel";
 import { FadeIn, Bar } from "@/components/Motion";
+import HealthCheck from "@/components/HealthCheck";
 
 export default function StatsView({ dashboardData, user, selectedDate, onMonthChange, transactions = [], onOpenSalarySettings }) {
   const {
@@ -97,6 +98,10 @@ export default function StatsView({ dashboardData, user, selectedDate, onMonthCh
           <Download className="w-4 h-4" /> Ekspor (CSV)
         </button>
       </div>
+
+      <FadeIn>
+      <HealthCheck dashboardData={dashboardData} transactions={transactions} />
+      </FadeIn>
 
       <FadeIn>
       <SnapshotPanel currentNetWorth={netWorth} />
