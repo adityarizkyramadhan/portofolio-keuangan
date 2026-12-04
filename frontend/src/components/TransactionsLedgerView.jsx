@@ -1,9 +1,10 @@
 "use client";
 
 import { useState, useRef } from "react";
+import QuickActions from "@/components/QuickActions";
 import { Search, Download, ArrowUpRight, ArrowDownLeft, ArrowLeftRight, Filter, Receipt, Upload, Database } from "lucide-react";
 
-export default function TransactionsLedgerView({ transactions = [], categories = [], wallets = [], onImportTransactions }) {
+export default function TransactionsLedgerView({ transactions = [], categories = [], wallets = [], onImportTransactions, onOpenModal }) {
   const [searchTerm, setSearchTerm] = useState("");
   const [typeFilter, setTypeFilter] = useState("ALL");
   const [categoryFilter, setCategoryFilter] = useState("ALL");
@@ -151,6 +152,8 @@ export default function TransactionsLedgerView({ transactions = [], categories =
           </button>
         </div>
       </div>
+
+      <QuickActions wallets={wallets} onOpenModal={onOpenModal} />
 
       {/* Filter & Search Toolbar */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-white p-3.5 rounded-2xl border border-slate-200 shadow-xs">

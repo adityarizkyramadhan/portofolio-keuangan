@@ -1,9 +1,11 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { LayoutDashboard, Wallet, TrendingUp, Tag, Bell, ShieldCheck, LogOut, WifiOff, RefreshCw, Loader2, Receipt, PieChart, MoreHorizontal, X, Sparkles, BarChart3 } from "lucide-react";
+import { motion, AnimatePresence, MotionConfig } from "framer-motion";
+import { LayoutDashboard, Wallet, TrendingUp, Tag, Bell, ShieldCheck, LogOut, WifiOff, RefreshCw, Loader2, Receipt, PieChart, MoreHorizontal, X, Sparkles, BarChart3, Activity } from "lucide-react";
 import AuthView from "@/components/AuthView";
 import DashboardView from "@/components/DashboardView";
+import StatsView from "@/components/StatsView";
 import WalletsView from "@/components/WalletsView";
 import PortfolioView from "@/components/PortfolioView";
 import TransactionsView from "@/components/TransactionsView";
@@ -140,7 +142,7 @@ export default function Home() {
       return;
     }
     setModalType(type);
-    if (type === "override_value") setTargetAsset(data);
+    setTargetAsset(data); // override_value: aset; transfer: data isian otomatis (mis. bayar CC)
     setIsModalOpen(true);
   };
 
@@ -332,6 +334,7 @@ export default function Home() {
 
   const PRIMARY_NAV_ITEMS = [
     { id: "dashboard", label: "Dasbor", icon: LayoutDashboard },
+    { id: "stats", label: "Statistik", icon: Activity },
     { id: "ledger", label: "Transaksi", icon: Receipt },
     { id: "wallets", label: "Akun Keuangan", icon: Wallet },
     { id: "portfolio", label: "Investasi", icon: TrendingUp }
@@ -493,7 +496,7 @@ export default function Home() {
         <main className="flex-1 max-w-4xl w-full mx-auto px-4 py-5">
           {loadingData ? (
             <>
-              {activeTab === "dashboard" && <DashboardSkeleton />}
+              {(activeTab === "dashboard" || activeTab === "stats") && <DashboardSkeleton />}
               {activeTab === "wallets" && <WalletsSkeleton />}
               {activeTab === "portfolio" && <PortfolioSkeleton />}
               {activeTab === "transactions" && <TransactionsSkeleton />}
@@ -503,15 +506,30 @@ export default function Home() {
               {activeTab === "recap" && <TransactionsSkeleton />}
             </>
           ) : (
-            <>
+            <MotionConfig reducedMotion="user">
+            <AnimatePresence mode="wait">
+            <motion.div
+              key={activeTab}
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.22, ease: "easeOut" }}
+            >
               {activeTab === "dashboard" && (
                 <DashboardView
+                  dashboardData={dashboardData}
+                  transactions={transactions}
+                  onNavigateTab={(tab) => setActiveTab(tab)}
+                  onOpenModal={handleOpenModal}
+                />
+              )}
+              {activeTab === "stats" && (
+                <StatsView
                   dashboardData={dashboardData}
                   user={user}
                   selectedDate={selectedDate}
                   onMonthChange={handleMonthChange}
                   transactions={transactions}
-                  onNavigateTab={(tab) => setActiveTab(tab)}
                   onOpenSalarySettings={() => setIsSalaryModalOpen(true)}
                 />
               )}
@@ -521,6 +539,7 @@ export default function Home() {
                   categories={categories}
                   wallets={wallets}
                   onImportTransactions={handleImportTransactions}
+                  onOpenModal={handleOpenModal}
                 />
               )}
               {activeTab === "wallets" && (
@@ -559,7 +578,9 @@ export default function Home() {
                   onDeleteReminder={handleDeleteReminder}
                 />
               )}
-            </>
+            </motion.div>
+            </AnimatePresence>
+            </MotionConfig>
           )}
         </main>
 

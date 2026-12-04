@@ -35,8 +35,9 @@ export default function RootLayout({ children }) {
             __html: `
               if ('serviceWorker' in navigator) {
                 window.addEventListener('load', function() {
-                  navigator.serviceWorker.register('/sw.js').then(
+                  navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).then(
                     function(registration) {
+                      registration.update();
                       console.log('PWA ServiceWorker registered with scope: ', registration.scope);
                     },
                     function(err) {
