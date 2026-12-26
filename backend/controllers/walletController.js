@@ -94,6 +94,19 @@ class WalletController {
     }
   }
 
+  async importStatement(req, res, next) {
+    try {
+      const result = await walletService.importStatement(req.userId, req.body);
+      res.status(200).json({
+        success: true,
+        message: 'E-statement berhasil diimpor',
+        data: result
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async recalculate(req, res, next) {
     try {
       const updatedWallets = await walletService.recalculateBalances(req.userId);

@@ -108,7 +108,7 @@ export default function Home() {
         api.getPortfolioAssets(),
         api.getCategories(),
         api.getReminders().catch(() => ({ data: [] })),
-        api.getTransactions(150).catch(() => ({ data: [] }))
+        api.getTransactions(1000).catch(() => ({ data: [] }))
       ]);
 
       if (dashRes && dashRes.data) setDashboardData(dashRes.data);
@@ -539,6 +539,10 @@ export default function Home() {
                   categories={categories}
                   wallets={wallets}
                   onImportTransactions={handleImportTransactions}
+                  onStatementImported={({ inserted, skipped }) => {
+                    showToast("success", `${inserted} transaksi tersimpan${skipped ? `, ${skipped} dilewati karena sudah ada` : ""}. Saldo diperbarui.`);
+                    fetchLiveBackendData();
+                  }}
                   onOpenModal={handleOpenModal}
                 />
               )}

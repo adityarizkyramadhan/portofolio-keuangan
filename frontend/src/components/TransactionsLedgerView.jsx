@@ -2,12 +2,14 @@
 
 import { useState, useRef } from "react";
 import QuickActions from "@/components/QuickActions";
-import { Search, Download, ArrowUpRight, ArrowDownLeft, ArrowLeftRight, Filter, Receipt, Upload, Database } from "lucide-react";
+import StatementImport from "@/components/StatementImport";
+import { Search, Download, ArrowUpRight, ArrowDownLeft, ArrowLeftRight, Filter, FileText, Receipt, Upload, Database } from "lucide-react";
 
-export default function TransactionsLedgerView({ transactions = [], categories = [], wallets = [], onImportTransactions, onOpenModal }) {
+export default function TransactionsLedgerView({ transactions = [], categories = [], wallets = [], onImportTransactions, onStatementImported, onOpenModal }) {
   const [searchTerm, setSearchTerm] = useState("");
   const [typeFilter, setTypeFilter] = useState("ALL");
   const [categoryFilter, setCategoryFilter] = useState("ALL");
+  const [isStatementOpen, setIsStatementOpen] = useState(false);
   const fileInputRef = useRef(null);
 
   const formatIDR = (val) => {
@@ -121,6 +123,12 @@ export default function TransactionsLedgerView({ transactions = [], categories =
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={() => setIsStatementOpen(true)}
+            className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold shadow-xs flex items-center justify-center gap-1.5 transition cursor-pointer"
+          >
+            <FileText className="w-3.5 h-3.5" /> Impor E-Statement
+          </button>
           <input
             type="file"
             ref={fileInputRef}
@@ -152,6 +160,18 @@ export default function TransactionsLedgerView({ transactions = [], categories =
           </button>
         </div>
       </div>
+
+      {isStatementOpen && (
+        <StatementImport
+          wallets={wallets}
+          categories={categories}
+          onClose={() => setIsStatementOpen(false)}
+          onImported={(result) => {
+            setIsStatementOpen(false);
+            onStatementImported?.(result);
+          }}
+        />
+      )}
 
       <QuickActions wallets={wallets} onOpenModal={onOpenModal} />
 

@@ -117,6 +117,10 @@ class ApiClient {
     return await this.request('POST', '/wallets/recalculate');
   }
 
+  async importStatement(payload) {
+    return await this.request('POST', '/wallets/import-statement', payload);
+  }
+
   async getTransactions(limit = 100) {
     return await this.request('GET', `/wallets/transactions?limit=${limit}`);
   }

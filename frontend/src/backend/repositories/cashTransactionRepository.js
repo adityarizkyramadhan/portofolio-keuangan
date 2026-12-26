@@ -29,6 +29,32 @@ class CashTransactionRepository {
     const result = await this.collection.insertOne(document);
     return { _id: result.insertedId, ...document };
   }
+
+  async findImportRefs(userId, refs) {
+    const docs = await this.collection
+      .find({ userId: new ObjectId(userId), importRefs: { $in: refs } })
+      .project({ importRefs: 1 })
+      .toArray();
+    return new Set(docs.flatMap((d) => d.importRefs));
+  }
+
+  async createImported(userId, items) {
+    if (items.length === 0) return 0;
+    const createdAt = new Date();
+    const result = await this.collection.insertMany(items.map((t) => ({
+      userId: new ObjectId(userId),
+      accountId: new ObjectId(t.accountId),
+      destinationAccountId: t.destinationAccountId ? new ObjectId(t.destinationAccountId) : null,
+      categoryId: t.categoryId ? new ObjectId(t.categoryId) : null,
+      type: t.type,
+      amount: t.amount,
+      note: t.note,
+      date: t.date,
+      importRefs: t.importRefs,
+      createdAt
+    })));
+    return result.insertedCount;
+  }
 }
 
 module.exports = new CashTransactionRepository();

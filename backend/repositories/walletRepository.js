@@ -57,6 +57,14 @@ class WalletRepository {
     );
   }
 
+  // Patokan saldo dari e-statement: saldo resmi bank pada tanggal tertentu.
+  async setBalanceSnapshot(id, initialBalance, balanceAsOf) {
+    await this.collection.updateOne(
+      { _id: new ObjectId(id) },
+      { $set: { initialBalance, balanceAsOf, updatedAt: new Date() } }
+    );
+  }
+
   async updateBalanceAndLimit(id, newBalance, newRemainingLimit) {
     if (!ObjectId.isValid(id)) return null;
     return await this.collection.findOneAndUpdate(

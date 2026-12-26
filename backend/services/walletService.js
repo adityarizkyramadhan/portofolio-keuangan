@@ -157,7 +157,76 @@ class WalletService {
     return { transaction: tx, sourceWallet: updatedSource, destinationWallet: updatedDest };
   }
 
-  async recalculateBalances(userId) {
+  async importStatement(userId, { statements, transactions } = {}) {
+    const fail = (message) => {
+      const err = new Error(message);
+      err.statusCode = 400;
+      throw err;
+    };
+    if (!Array.isArray(statements) || !statements.length || !Array.isArray(transactions)) fail('Data statement tidak lengkap');
+    if (statements.length > 50 || transactions.length > 3000) fail('Terlalu banyak data dalam satu impor');
+
+    const wallets = new Map((await walletRepository.findByUserId(userId)).map(w => [w._id.toString(), w]));
+    const categories = new Set((await categoryRepository.findByUserId(userId)).map(c => c._id.toString()));
+    const validDate = (v) => {
+      const d = new Date(v);
+      if (!v || Number.isNaN(d.getTime())) fail('Tanggal statement tidak valid');
+      return d;
+    };
+
+    const snapshots = statements.map(s => {
+      const walletId = String(s?.walletId || '');
+      if (!wallets.has(walletId)) fail('Akun statement tidak ditemukan');
+      if (typeof s.closingBalance !== 'number' || !Number.isFinite(s.closingBalance)) fail('Saldo akhir statement tidak valid');
+      return { walletId, balance: s.closingBalance, asOf: validDate(s.periodEnd) };
+    });
+
+    const items = transactions.map(t => {
+      const accountId = String(t?.accountId || '');
+      const destinationAccountId = t?.destinationAccountId ? String(t.destinationAccountId) : null;
+      const categoryId = t?.categoryId ? String(t.categoryId) : null;
+      if (!['INCOME', 'EXPENSE', 'TRANSFER'].includes(t?.type)) fail('Jenis transaksi tidak valid');
+      if (typeof t.amount !== 'number' || !Number.isFinite(t.amount) || t.amount <= 0) fail('Nominal transaksi tidak valid');
+      if (!wallets.has(accountId)) fail('Akun transaksi tidak ditemukan');
+      if (t.type === 'TRANSFER' && (!wallets.has(destinationAccountId) || destinationAccountId === accountId)) fail('Akun tujuan transfer tidak valid');
+      if (categoryId && !categories.has(categoryId)) fail('Kategori tidak ditemukan');
+      if (!Array.isArray(t.importRefs) || !t.importRefs.length) fail('Penanda impor tidak ada');
+      return {
+        accountId,
+        destinationAccountId: t.type === 'TRANSFER' ? destinationAccountId : null,
+        categoryId: t.type === 'TRANSFER' ? null : categoryId,
+        type: t.type,
+        amount: t.amount,
+        note: String(t.note || '').slice(0, 300),
+        date: validDate(t.date),
+        importRefs: t.importRefs.slice(0, 2).map(ref => String(ref).slice(0, 500))
+      };
+    });
+
+    // Aman diulang: baris yang penandanya sudah ada tidak disimpan lagi
+    const seen = await cashTransactionRepository.findImportRefs(userId, items.flatMap(t => t.importRefs));
+    const fresh = items.filter(t => {
+      if (t.importRefs.some(ref => seen.has(ref))) return false;
+      t.importRefs.forEach(ref => seen.add(ref));
+      return true;
+    });
+    const inserted = await cashTransactionRepository.createImported(userId, fresh);
+
+    // Statement lama tidak memundurkan patokan saldo yang lebih baru
+    for (const s of snapshots) {
+      const wallet = wallets.get(s.walletId);
+      if (wallet.balanceAsOf && new Date(wallet.balanceAsOf) >= s.asOf) continue;
+      await walletRepository.setBalanceSnapshot(s.walletId, s.balance, s.asOf);
+      wallet.balanceAsOf = s.asOf;
+    }
+
+    const touched = new Set([...snapshots.map(s => s.walletId), ...fresh.flatMap(t => [t.accountId, t.destinationAccountId])]);
+    await this.recalculateBalances(userId, touched);
+    return { inserted, skipped: items.length - inserted };
+  }
+
+  // onlyIds: batasi ke akun tertentu yang punya patokan saldo (dipakai impor e-statement)
+  async recalculateBalances(userId, onlyIds = null) {
     const wallets = await walletRepository.findByUserId(userId);
     const transactions = await cashTransactionRepository.findByUserId(userId, 100000);
 
@@ -196,6 +265,7 @@ class WalletService {
 
     const updatedWallets = [];
     for (const { wallet, netTransactions } of walletMap.values()) {
+      if (onlyIds && !(onlyIds.has(wallet._id.toString()) && wallet.balanceAsOf)) continue;
       let recalculatedBalance = 0;
       let recalculatedRemaining = 0;
 
