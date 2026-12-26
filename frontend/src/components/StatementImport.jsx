@@ -38,7 +38,7 @@ export default function StatementImport({ wallets, categories, onClose, onImport
       const own = overrides[row.id] || {};
       const type = own.type || row.type;
       const changedType = type !== row.type ? { categoryId: "", otherWalletId: "" } : {};
-      return { ...row, ...changedType, type, ...byGroup[groupOf({ type, key: row.key })], ...own };
+      return { ...row, ...changedType, type, ...(row.key ? byGroup[groupOf({ type, key: row.key })] : {}), ...own };
     });
   }, [statements, wallets, history, byGroup, overrides]);
 
@@ -64,7 +64,8 @@ export default function StatementImport({ wallets, categories, onClose, onImport
 
   const edit = (row, change) => setOverrides((o) => ({ ...o, [row.id]: { ...o[row.id], ...change } }));
   const editGroup = (row, change) => {
-    setByGroup((g) => ({ ...g, [groupOf(row)]: { ...g[groupOf(row)], ...change } }));
+    // Tanpa kata kunci berarti toko/lawan tidak diketahui, jadi jangan disamakan dengan baris lain.
+    if (row.key) setByGroup((g) => ({ ...g, [groupOf(row)]: { ...g[groupOf(row)], ...change } }));
     edit(row, change);
   };
 
@@ -164,7 +165,7 @@ export default function StatementImport({ wallets, categories, onClose, onImport
 
         <div className="flex-1 overflow-y-auto p-4 space-y-5">
           <section className="space-y-3">
-            <p className="text-sm text-slate-600">Mendukung mutasi BNI dan tagihan kartu kredit BNI. PDF dan password hanya dibuka di perangkat ini.</p>
+            <p className="text-sm text-slate-600">Mendukung mutasi BNI, tagihan kartu kredit BNI, dan mutasi Hibank. PDF dan password hanya dibuka di perangkat ini.</p>
             <label className="block text-xs font-semibold text-slate-700">
               File PDF (bisa pilih beberapa)
               <input type="file" accept="application/pdf,.pdf" multiple onChange={pickFiles} disabled={busy} className="mt-1 block w-full text-sm text-slate-700 file:mr-3 file:px-4 file:py-2 file:rounded-lg file:border-0 file:bg-indigo-50 file:text-indigo-700 file:font-semibold" />

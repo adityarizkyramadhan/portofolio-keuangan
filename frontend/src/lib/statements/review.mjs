@@ -10,14 +10,16 @@ const dayGap = (a, b) => Math.abs(wibDay(a) - wibDay(b));
 export const similarKey = (note) =>
   upper(note).replace(/^(QRIS|WON)-/, "").replace(/[^A-Z ]+/g, " ").trim().split(/\s+/).slice(0, 2).join(" ");
 
+const BANK_NAME = { BNI: /\bBNI\b/, BNI_CC: /\bBNI\b/, HIBANK: /\bHI ?BANK\b/ };
+
 export function guessWallet(statement, wallets) {
   const isCard = statement.kind === "BNI_CC";
   const pool = wallets.filter((w) => (w.type === "CREDIT_CARD") === isCard);
   const digits = (w) => (w.accountNumber || "").replace(/\D/g, "");
   const exact = statement.accountHint && pool.find((w) => digits(w).endsWith(statement.accountHint));
   if (exact) return idOf(exact._id);
-  const bni = pool.filter((w) => /\bBNI\b/.test(upper(`${w.name} ${w.institutionName}`)));
-  return bni.length === 1 ? idOf(bni[0]._id) : "";
+  const named = pool.filter((w) => BANK_NAME[statement.kind].test(upper(`${w.name} ${w.institutionName}`)));
+  return named.length === 1 ? idOf(named[0]._id) : "";
 }
 
 function isOwnName(description, holder) {
@@ -57,7 +59,7 @@ export function buildReview(statements, { wallets, transactions }) {
       occurrences.set(base, count);
       const row = {
         id: `${st.id}:${n}`, statementId: st.id, walletId: st.walletId, kind: st.kind,
-        date: r.date, note: r.description, title: r.title, amount: r.amount, key: similarKey(r.description),
+        date: r.date, note: r.description, title: r.title, amount: r.amount, key: r.anonymous ? "" : similarKey(r.description), anonymous: Boolean(r.anonymous),
         importRefs: [`${base}|${count}`], include: true, own: false, flags: [],
         type: r.amount < 0 ? "EXPENSE" : "INCOME", categoryId: "", otherWalletId: ""
       };
@@ -92,8 +94,9 @@ export function buildReview(statements, { wallets, transactions }) {
 
   // Dua sisi transfer rekening sendiri di dua statement menjadi satu transaksi.
   for (const out of rows.filter((r) => r.amount < 0 && !r.skipped)) {
-    const into = rows.find((r) => r.amount === -out.amount && !r.skipped && !r.cardPayment && r.walletId && out.walletId &&
-      r.walletId !== out.walletId && (r.own || out.own) && dayGap(r.date, out.date) <= 1);
+    const into = rows.filter((r) => r.amount === -out.amount && !r.skipped && !r.cardPayment && r.walletId && out.walletId &&
+      r.walletId !== out.walletId && (r.own || out.own) && dayGap(r.date, out.date) <= 1)
+      .sort((a, b) => dayGap(a.date, out.date) - dayGap(b.date, out.date))[0];
     if (!into) continue;
     Object.assign(out, { type: "TRANSFER", otherWalletId: into.walletId, importRefs: [...out.importRefs, ...into.importRefs] });
     Object.assign(into, { include: false, skipped: "Digabung dengan transfer dari rekening asal" });
@@ -125,6 +128,10 @@ export function buildReview(statements, { wallets, transactions }) {
         row.skipped = "Diambil dari mutasi bank";
       } else row.flags.push("Pasangannya tidak ada di mutasi bank. Centang dan pilih akun asal kalau perlu dicatat");
       continue;
+    }
+
+    if (row.anonymous && !twin && row.type !== "TRANSFER" && /^TR(ANS)?F/.test(upper(row.title))) {
+      row.flags.push(`Nama ${row.amount > 0 ? "pengirim" : "penerima"} tidak tercantum. Kalau ini rekeningmu sendiri, ubah ke Transfer`);
     }
 
     const last = row.key && newestFirst.find((t) => t.type === row.type && similarKey(t.note) === row.key && (row.type === "TRANSFER" || t.categoryId));

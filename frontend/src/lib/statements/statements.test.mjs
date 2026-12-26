@@ -48,6 +48,7 @@ const wallets = [
   { _id: "bank", name: "BNI Taplus", type: "BANK", accountNumber: "1234567890" },
   { _id: "jago", name: "Jago", type: "BANK" },
   { _id: "card", name: "CC BNI", type: "CREDIT_CARD" },
+  { _id: "hibank", name: "Hibank", type: "BANK" },
   { _id: "gopay", name: "GoPay", type: "E_WALLET" }
 ];
 const load = (pages, id) => {
@@ -144,4 +145,58 @@ test("catatan manual ditandai, kategori mengikuti riwayat", () => {
   assert.match(rows[0].flags.join(), /Mungkin sudah dicatat/);
   assert.equal(rows[1].include, true);
   assert.equal(rows[1].categoryId, "food");
+});
+
+// pages: daftar halaman berisi [tanggal, bulan, keterangan, referensi, nominal]
+function hibankPages(pages, opening = 10000.33) {
+  const fmt = (n) => Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  let balance = opening;
+  return pages.map((entries) => {
+    const items = [
+      at(45, 690, "BUDI"), at(80, 690, "SANTOSO"), at(120, 690, "WIJAYA"), at(340, 683, "Periode"), at(437, 683, "JANUARI"), at(480, 683, "2027"),
+      at(340, 673, "Produk"), at(437, 673, "hi"), at(445, 673, "Nabung"), at(340, 645, "No"), at(353, 645, "Rekening"), at(437, 645, "9876543210"),
+      at(85, 587, "Valuta"), at(125, 569, "Saldo"), at(147, 569, "Awal"), at(531, 569, fmt(balance))
+    ];
+    entries.forEach(([day, month, title, ref, amount], n) => {
+      const y = 554 - n * 20;
+      balance += amount;
+      items.push(at(36, y, `${day}-`), at(48, y, month), at(84, y, `${day}-`), at(96, y, month), at(355, y, fmt(Math.min(amount, 0))), at(440, y, fmt(Math.max(amount, 0))), at(525, y, fmt(balance)));
+      title.split(" ").filter(Boolean).forEach((w, i) => items.push(at(125 + i * 20, y, w)));
+      if (ref) items.push(at(252, y, ref));
+    });
+    items.push(at(219, 154, "TOTAL"), at(190, 139, "SALDO"), at(220, 139, "AKHIR"), at(531, 139, fmt(balance)));
+    return items;
+  });
+}
+
+test("Hibank: dua halaman, sen, penanda nol dilewati, tahun mundur untuk Desember", () => {
+  const pages = hibankPages([
+    [["31", "Des", "Debit Trn", "FT1", -5000], ["01", "Jan", "", "", 0], ["02", "Jan", "Trf BIFAST", "FT2", 2000000]],
+    [["26", "Jan", "Credit Interest", "FT3", 318.7], ["26", "Jan", "Tax Amount Due", "FT4", -63.74]]
+  ]);
+  const s = parseStatement(pages);
+  assert.deepEqual(s.errors, []);
+  assert.deepEqual(s.rows.map((r) => r.amount), [-5000, 2000000, 318.7, -63.74]);
+  assert.equal(s.rows[0].date, "2026-12-31T05:00:00.000Z");
+  assert.equal(s.rows[1].description, "Trf BIFAST FT2");
+  assert.equal(s.periodEnd, "2027-01-31T16:59:59.000Z");
+  assert.deepEqual([s.holder, s.accountHint, guessWallet(s, wallets)], [HOLDER, "9876543210", "hibank"]);
+  pages[1].find((i) => i.y === 569 && i.x === 531).s = "1.00";
+  assert.match(parseStatement(pages).errors.join(), /tidak menyambung/);
+});
+
+test("Hibank: transfer dari BNI digabung, yang tak dikenal ditandai dan tidak disamakan", () => {
+  const hi = load(hibankPages([[["21", "Jan", "Trf BIFAST", "FT1", 50000], ["22", "Jan", "Trf BIFAST", "FT2", 70000], ["23", "Jan", "Debit Trn", "FT3", -9000]]]), "h");
+  hi.rows.forEach((r) => { r.date = r.date.replace("2027-01", "2026-11"); });
+  const bni = load(bniPages([["21 Nov 2026", "08:00:00", "Transfer", "- BUDI SANTOSO WIJAYA", -50000]]), "b");
+  const rows = review([hi, bni]);
+  assert.match(rows[0].skipped, /Digabung/);
+  assert.match(rows[1].flags.join(), /Nama pengirim tidak tercantum/);
+  assert.equal(rows[2].key, "");
+  assert.equal(rows[3].otherWalletId, "hibank");
+  // BNI sudah diimpor lebih dulu, Hibank menyusul
+  const saved = toPayload([hi, bni], rows).transactions.filter((t) => t.type === "TRANSFER").map((t) => ({ ...t, importRefs: [t.importRefs[0]] }));
+  const later = review([hi], saved);
+  assert.equal(later[0].include, false);
+  assert.equal(later[1].include, true);
 });

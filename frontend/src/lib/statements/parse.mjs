@@ -123,9 +123,85 @@ function parseBniCard(pages) {
   };
 }
 
+function parseHibank(pages) {
+  const first = pages[0];
+  const errors = [];
+  const rows = [];
+  const lineOf = (page, item) => page.filter((i) => i !== item && Math.abs(i.y - item.y) < 3);
+  const valueOf = (label) => {
+    const head = first.find((i) => i.x > 335 && i.s === label && i.y > 600);
+    return head ? joinText(lineOf(first, head).filter((i) => i.x > 430).map((i) => ({ ...i, y: 0 }))) : "";
+  };
+  // Baris tidak memuat tahun, jadi diambil dari periode (satu bulan kalender).
+  const [monthName, periodYear] = valueOf("Periode").split(" ");
+  const periodMonth = MONTHS[monthName?.slice(0, 3).toLowerCase()];
+  if (!periodMonth || !/^\d{4}$/.test(periodYear)) throw new Error("Periode Hibank tidak terbaca");
+  const lastDay = new Date(Date.UTC(Number(periodYear), periodMonth, 0)).getUTCDate();
+
+  const money = (items, from, to) => {
+    const hit = items.find((i) => i.x >= from && i.x < to && /^-?[\d,]+\.\d{2}$/.test(i.s));
+    return hit ? usNumber(hit.s) : NaN;
+  };
+  const labelled = (page, a, b) => {
+    const head = page.find((i) => i.s === a && lineOf(page, i).some((j) => j.s === b));
+    return head ? money(lineOf(page, head), 505, 700) : NaN;
+  };
+  const openingBalance = labelled(first, "Saldo", "Awal");
+  const closingBalance = labelled(pages.at(-1), "SALDO", "AKHIR");
+
+  let balance = openingBalance;
+  for (const page of pages) {
+    if (differs(balance, labelled(page, "Saldo", "Awal"))) errors.push("Saldo awal halaman tidak menyambung dengan halaman sebelumnya");
+    const footer = page.find((i) => i.s === "TOTAL")?.y ?? 160;
+    const dates = page.filter((i) => i.x < 60 && i.y > footer && /^\d{2}-$/.test(i.s)).sort(byReadingOrder);
+    dates.forEach((d, n) => {
+      const line = lineOf(page, d);
+      const debit = money(line, 320, 425);
+      const credit = money(line, 425, 505);
+      const amount = credit - debit;
+      const month = MONTHS[line.find((i) => i.x < 80 && /^[A-Za-z]{3}/.test(i.s))?.s.slice(0, 3).toLowerCase()];
+      if (Number.isNaN(amount) || !month) {
+        errors.push(`Baris tanggal ${d.s.slice(0, 2)} tidak terbaca`);
+        return;
+      }
+      balance += amount;
+      const printed = money(line, 505, 700);
+      if (differs(balance, printed)) {
+        errors.push(`Saldo berjalan tidak cocok pada tanggal ${d.s.slice(0, 2)}`);
+        balance = printed;
+      }
+      if (debit === 0 && credit === 0) return; // penanda awal/akhir bulan
+      const bottom = dates[n + 1]?.y ?? footer;
+      const block = page.filter((i) => i.y <= d.y + 3 && i.y > bottom + 3);
+      const title = joinText(block.filter((i) => i.x >= 120 && i.x < 250));
+      const reference = joinText(block.filter((i) => i.x >= 250 && i.x < 320)).replace(/- /g, "-");
+      const year = Number(periodYear) - (month > periodMonth ? 1 : 0);
+      rows.push({
+        date: wib(d.s.slice(0, 2), month, year, "12:00:00"), title, description: `${title} ${reference}`.trim(),
+        amount: Math.round(amount * 100) / 100,
+        anonymous: /^(Trf|Transfer|Debit)\b/i.test(title) // tidak ada nama toko atau lawan transfer
+      });
+    });
+  }
+  if (differs(balance, closingBalance)) errors.push("Saldo awal + mutasi tidak sama dengan saldo akhir");
+
+  const nameTop = Math.max(...first.filter((i) => i.x < 335 && i.y < 710).map((i) => i.y));
+  return {
+    kind: "HIBANK", label: "Mutasi Hibank", holder: joinText(first.filter((i) => i.x < 335 && Math.abs(i.y - nameTop) < 1)),
+    accountHint: first.filter((i) => i.s === "No").map((i) => lineOf(first, i)).find((l) => l.some((i) => i.s === "Rekening"))?.find((i) => /^\d{8,}$/.test(i.s))?.s || "",
+    periodEnd: wib(lastDay, periodMonth, periodYear, "23:59:59"), openingBalance, closingBalance, rows, errors
+  };
+}
+
+const isHibank = (page) => {
+  const product = page.find((i) => i.s === "Produk");
+  return Boolean(product && page.some((i) => i.s === "Valuta") && page.some((i) => Math.abs(i.y - product.y) < 3 && /^hi\b/.test(i.s)));
+};
+
 export function parseStatement(pages) {
   const has = (text) => pages.some((p) => p.some((i) => i.s.includes(text)));
   if (has("Laporan Mutasi Rekening") && has("PT Bank Negara Indonesia")) return parseBni(pages);
   if (has("TAGIHAN BULAN LALU") && has("SISA KREDIT")) return parseBniCard(pages);
-  throw new Error("Format belum didukung. Saat ini baru mutasi BNI dan tagihan CC BNI.");
+  if (pages.some(isHibank)) return parseHibank(pages.filter((p) => p.length > 0));
+  throw new Error("Format belum didukung. Saat ini baru mutasi BNI, tagihan CC BNI, dan mutasi Hibank.");
 }
